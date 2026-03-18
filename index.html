@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AWFG — Live 3D Dashboard</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f0f2f5;color:#1a1a2e;height:100vh;overflow:hidden}
+.shell{display:grid;grid-template-columns:1fr 360px;height:100vh}
+.viewport{position:relative;background:#f7f8fa}
+canvas#c3d{display:block;width:100%;height:100%}
+.sidebar{background:#ffffff;border-left:1px solid #e8eaed;display:flex;flex-direction:column;overflow-y:auto}
+
+.sh{padding:14px 18px 10px;border-bottom:1px solid #e8eaed}
+.sh-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px}
+.sh h2{font-size:14px;font-weight:600;color:#1a1a2e}
+.sh p{font-size:11px;color:#6b7280}
+.badge{font-size:10px;padding:3px 9px;border-radius:10px;font-weight:600;letter-spacing:.02em}
+.badge-conn{background:#dcfce7;color:#166534;border:1px solid #86efac}
+.badge-disc{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+.badge-wait{background:#fef9c3;color:#854d0e;border:1px solid #fde047}
+
+.wscfg{padding:10px 14px;border-bottom:1px solid #e8eaed;display:flex;gap:6px;align-items:center}
+.wscfg input{flex:1;font-size:12px;padding:6px 10px;border:1px solid #d1d5db;border-radius:8px;background:#f9fafb;color:#1a1a2e;outline:none}
+.wscfg input:focus{border-color:#6366f1;box-shadow:0 0 0 2px rgba(99,102,241,.15)}
+.wscfg button{font-size:12px;padding:6px 12px;border:1px solid #d1d5db;border-radius:8px;background:#f9fafb;cursor:pointer;color:#374151;white-space:nowrap}
+.wscfg button:hover{background:#e5e7eb}
+.wscfg button.primary{background:#6366f1;color:#fff;border-color:#6366f1}
+.wscfg button.primary:hover{background:#4f46e5}
+
+.metric-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px;border-bottom:1px solid #e8eaed}
+.metric{background:#f9fafb;border-radius:10px;padding:10px 12px;border:1px solid #f0f0f0}
+.ml{font-size:10px;color:#6b7280;margin-bottom:4px;font-weight:500;text-transform:uppercase;letter-spacing:.04em}
+.mv{font-size:21px;font-weight:700;color:#1a1a2e;line-height:1;font-variant-numeric:tabular-nums}
+.mu{font-size:10px;color:#9ca3af;margin-top:2px}
+.mv.active{color:#059669}
+.mv.warn{color:#d97706}
+.mv.danger{color:#dc2626}
+
+.gsec{padding:12px 14px;border-bottom:1px solid #e8eaed}
+.gtitle{font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px}
+.grow{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.glabel{font-size:11px;color:#6b7280;width:82px;flex-shrink:0}
+.gbg{flex:1;height:6px;background:#e5e7eb;border-radius:3px;overflow:hidden}
+.gbar{height:100%;border-radius:3px;transition:width 0.9s cubic-bezier(.4,0,.2,1);min-width:2px}
+.gnum{font-size:11px;font-weight:600;color:#374151;width:36px;text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums}
+
+.csec{padding:12px 14px;flex:1}
+#lcWrap{position:relative;height:110px}
+
+.extra-sec{padding:10px 14px;border-top:1px solid #e8eaed;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.extra-card{background:#f9fafb;border-radius:8px;padding:7px 9px;border:1px solid #f0f0f0;text-align:center}
+.ec-label{font-size:9px;color:#9ca3af;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+.ec-val{font-size:13px;font-weight:700;color:#374151;font-variant-numeric:tabular-nums}
+
+.logbox{padding:8px 14px;border-top:1px solid #e8eaed;height:80px;overflow-y:auto;background:#fafafa}
+.log-line{font-size:10px;font-family:'JetBrains Mono','Fira Code','Courier New',monospace;color:#6b7280;line-height:1.7}
+.log-line.ok{color:#059669}.log-line.err{color:#dc2626}.log-line.warn{color:#d97706}
+
+.srow{display:flex;align-items:center;gap:10px;padding:9px 14px;border-top:1px solid #e8eaed;flex-wrap:wrap;background:#f9fafb}
+.sdot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px;flex-shrink:0;transition:background .4s}
+.si{display:flex;align-items:center;font-size:10px;color:#6b7280;font-weight:500}
+
+.ctrl{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:4px;background:rgba(255,255,255,.92);border:1px solid #e5e7eb;border-radius:20px;padding:5px 10px;z-index:5;backdrop-filter:blur(8px)}
+.cb{font-size:11px;color:#6b7280;background:none;border:none;cursor:pointer;padding:3px 9px;border-radius:12px;transition:all .15s;font-weight:500}
+.cb:hover,.cb.act{background:#6366f1;color:#fff}
+
+.leg{position:absolute;top:14px;left:14px;display:flex;flex-direction:column;gap:6px;background:rgba(255,255,255,.88);border:1px solid #e5e7eb;border-radius:10px;padding:9px 11px;font-size:11px;color:#6b7280;backdrop-filter:blur(8px)}
+.li{display:flex;align-items:center;gap:6px;font-weight:500}
+.ld{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+
+.tip{position:absolute;background:white;border:1px solid #e5e7eb;border-radius:10px;padding:9px 12px;font-size:12px;pointer-events:none;opacity:0;transition:opacity .15s;color:#1a1a2e;z-index:10;min-width:130px;box-shadow:0 4px 16px rgba(0,0,0,.08)}
+.tip strong{display:block;font-weight:700;margin-bottom:3px;font-size:13px;color:#1a1a2e}
+.tip span{font-size:11px;color:#6b7280;white-space:pre-line}
+
+.part-active{filter:brightness(1.15)}
+.pulse-ring{position:absolute;border-radius:50%;border:2px solid #059669;animation:pulse 1.5s ease-out infinite;pointer-events:none}
+@keyframes pulse{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(2.2)}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="viewport" id="vp">
+    <canvas id="c3d"></canvas>
+    <div class="tip" id="tip"><strong id="tipName"></strong><span id="tipInfo"></span></div>
+    <div class="leg">
+      <div class="li"><div class="ld" style="background:#378ADD"></div>Solar panel</div>
+      <div class="li"><div class="ld" style="background:#1D9E75"></div>AWG condenser</div>
+      <div class="li"><div class="ld" style="background:#60a5fa"></div>Water tank</div>
+      <div class="li"><div class="ld" style="background:#f59e0b"></div>ESP32 / sensors</div>
+      <div class="li"><div class="ld" style="background:#ec4899"></div>Drip irrigation</div>
+      <div class="li"><div class="ld" style="background:#a78bfa"></div>Battery pack</div>
+    </div>
+    <div class="ctrl">
+      <button class="cb act" id="bAuto">Auto</button>
+      <button class="cb" id="bFront">Front</button>
+      <button class="cb" id="bTop">Top</button>
+      <button class="cb" id="bSide">Side</button>
+      <button class="cb" id="bIso">Iso</button>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="sh">
+      <div class="sh-top">
+        <h2>AWFG — Live 3D Dashboard</h2>
+        <span class="badge badge-disc" id="wsBadge">Disconnected</span>
+      </div>
+      <p id="wsInfo">Node-RED WebSocket · <span id="lastTs">—</span></p>
+    </div>
+
+    <div class="wscfg">
+      <input id="wsUrl" type="text" placeholder="ws://localhost:1880/ws/awfg" value="ws://localhost:1880/ws/awfg"/>
+      <button class="primary" id="wsConnect">Connect</button>
+      <button id="wsDisc" style="display:none">Disc.</button>
+    </div>
+
+    <div class="metric-row">
+      <div class="metric"><div class="ml">Water today</div><div class="mv" id="mWater">—</div><div class="mu">litres / unit</div></div>
+      <div class="metric"><div class="ml">Solar output</div><div class="mv" id="mSolar">—</div><div class="mu">watts</div></div>
+      <div class="metric"><div class="ml">Humidity</div><div class="mv" id="mHum">—</div><div class="mu">% RH</div></div>
+      <div class="metric"><div class="ml">Temperature</div><div class="mv" id="mTemp">—</div><div class="mu">°C ambient</div></div>
+    </div>
+
+    <div class="gsec">
+      <div class="gtitle">Sensor levels</div>
+      <div class="grow"><span class="glabel">Humidity</span><div class="gbg"><div class="gbar" id="gHum" style="width:0%;background:#378ADD"></div></div><span class="gnum" id="gnHum">—</span></div>
+      <div class="grow"><span class="glabel">Soil moisture</span><div class="gbg"><div class="gbar" id="gSoil" style="width:0%;background:#1D9E75"></div></div><span class="gnum" id="gnSoil">—</span></div>
+      <div class="grow"><span class="glabel">Tank level</span><div class="gbg"><div class="gbar" id="gTank" style="width:0%;background:#60a5fa"></div></div><span class="gnum" id="gnTank">—</span></div>
+      <div class="grow"><span class="glabel">Battery</span><div class="gbg"><div class="gbar" id="gBatt" style="width:0%;background:#f59e0b"></div></div><span class="gnum" id="gnBatt">—</span></div>
+    </div>
+
+    <div class="csec">
+      <div class="gtitle" style="margin-bottom:6px">24-hour water output (L)</div>
+      <div id="lcWrap"><canvas id="lc"></canvas></div>
+    </div>
+
+    <div class="extra-sec">
+      <div class="extra-card"><div class="ec-label">AWG RPM</div><div class="ec-val" id="eRpm">—</div></div>
+      <div class="extra-card"><div class="ec-label">Dew point</div><div class="ec-val" id="eDew">—</div></div>
+      <div class="extra-card"><div class="ec-label">Flow rate</div><div class="ec-val" id="eFlow">—</div></div>
+      <div class="extra-card"><div class="ec-label">Peltier °C</div><div class="ec-val" id="ePelt">—</div></div>
+      <div class="extra-card"><div class="ec-label">Cond. L/hr</div><div class="ec-val" id="eCond">—</div></div>
+      <div class="extra-card"><div class="ec-label">Heatsink °C</div><div class="ec-val" id="eHeat">—</div></div>
+    </div>
+
+    <div class="logbox" id="logbox">
+      <div class="log-line warn">Waiting for WebSocket connection…</div>
+    </div>
+
+    <div class="srow">
+      <div class="si"><span class="sdot" id="sdAWG" style="background:#ccc"></span>AWG</div>
+      <div class="si"><span class="sdot" id="sdFan" style="background:#ccc"></span>Fan</div>
+      <div class="si"><span class="sdot" id="sdSolar" style="background:#ccc"></span>Solar</div>
+      <div class="si"><span class="sdot" id="sdPump" style="background:#ccc"></span>Pump</div>
+      <div class="si"><span class="sdot" id="sdIoT" style="background:#ccc"></span>IoT</div>
+      <div class="si"><span class="sdot" id="sdIrr" style="background:#ccc"></span>Irrigation</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const hourLabels = Array.from({length:24},(_,i)=>i+':00');
+const waterHistory = new Array(24).fill(null);
+
+const lcCtx = document.getElementById('lc').getContext('2d');
+const lineChart = new Chart(lcCtx,{
+  type:'line',
+  data:{labels:hourLabels,datasets:[{data:[...waterHistory],borderColor:'#1D9E75',backgroundColor:'rgba(29,158,117,0.07)',borderWidth:2,pointRadius:0,fill:true,tension:0.4,spanGaps:false}]},
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{font:{size:9},color:'#9ca3af',maxTicksLimit:6}},y:{grid:{color:'rgba(0,0,0,0.04)'},ticks:{font:{size:9},color:'#9ca3af'},min:0,max:5}}}
+});
+
+function addLog(msg,cls=''){
+  const lb=document.getElementById('logbox');
+  const d=document.createElement('div');
+  d.className='log-line '+(cls||'');
+  const ts=new Date().toLocaleTimeString('en-GB',{hour12:false});
+  d.textContent=`[${ts}] ${msg}`;
+  lb.appendChild(d);
+  if(lb.children.length>80) lb.removeChild(lb.firstChild);
+  lb.scrollTop=lb.scrollHeight;
+}
+
+const canvas=document.getElementById('c3d');
+const vp=document.getElementById('vp');
+const tip=document.getElementById('tip');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setClearColor(0xf7f8fa,1);
+renderer.shadowMap.enabled=true;
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(42,1,0.1,200);
+camera.position.set(6,5,8);
+camera.lookAt(0,1.2,0);
+
+function resize(){
+  canvas.width=vp.clientWidth; canvas.height=vp.clientHeight;
+  camera.aspect=canvas.width/canvas.height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(canvas.width,canvas.height);
+}
+resize(); window.addEventListener('resize',resize);
+
+const ambL=new THREE.AmbientLight(0xffffff,0.65); scene.add(ambL);
+const sunL=new THREE.DirectionalLight(0xfffef0,1.1); sunL.position.set(8,12,6); sunL.castShadow=true; scene.add(sunL);
+const fillL=new THREE.DirectionalLight(0xe8f4fd,0.35); fillL.position.set(-5,3,-4); scene.add(fillL);
+const rimL=new THREE.DirectionalLight(0xfff5e0,0.2); rimL.position.set(0,2,-8); scene.add(rimL);
+
+function mat(hex,rough=0.55,metal=0.08){return new THREE.MeshStandardMaterial({color:hex,roughness:rough,metalness:metal})}
+function bx(w,h,d,x,y,z,c,r=0.5,m=0.05){const g=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c,r,m));g.position.set(x,y,z);g.castShadow=true;g.receiveShadow=true;return g}
+function cy(rt,rb,h,x,y,z,c,r=0.45,m=0.2,s=20){const g=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,s),mat(c,r,m));g.position.set(x,y,z);g.castShadow=true;return g}
+
+const parts=[],meshMap={};
+function add(name,mesh,label,info){mesh.userData={name,label,info};scene.add(mesh);parts.push(mesh);meshMap[name]=mesh;return mesh}
+
+const groundM=new THREE.MeshStandardMaterial({color:0xd4edda,roughness:0.95});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(18,14),groundM);
+ground.rotation.x=-Math.PI/2; ground.position.y=-0.01; ground.receiveShadow=true; scene.add(ground);
+scene.add(new THREE.GridHelper(18,18,0xc8d9cc,0xddeedd));
+
+const concreteBase=bx(3.6,0.18,2.6,0,0.09,0,0xc8c5be,0.75,0.02);
+add('base',concreteBase,'Mounting base','Reinforced concrete pad\nAnchors entire AWFG unit');
+
+const frameGroup=new THREE.Group(); scene.add(frameGroup);
+[[-.7,1.05,-.55],[.7,1.05,-.55],[-.7,1.05,.55],[.7,1.05,.55]].forEach(([x,y,z])=>{
+  const p=cy(0.03,0.03,2.1,x,y,z,0x8899aa,0.5,0.6,8); frameGroup.add(p);
+});
+[[0,2.1,0]].forEach(([x,y,z])=>{const b=bx(1.6,0.04,1.2,x,y,z,0x8899aa,0.5,0.5); frameGroup.add(b);});
+
+const awgBody=bx(1.4,1.8,1.0,0,1.1,0,0xe2e5e8,0.35,0.4);
+add('awg',awgBody,'AWG condensation unit','Peltier-effect condenser\nOperates when RH > 65%\nOutputs ~3–5 L/day');
+
+const awgPanel=bx(1.41,0.6,0.02,0,1.5,0.5,0xd0d5da,0.3,0.5); scene.add(awgPanel);
+for(let i=0;i<5;i++){
+  const slot=bx(0.08,0.5,0.01,-.36+i*.18,1.5,0.505,0x8899aa,0.3,0.5);
+  scene.add(slot);
+}
+
+const fanHub=cy(0.28,0.28,0.08,0,2.12,0,0x555566,0.4,0.6,16);
+add('fan',fanHub,'AWG intake fan','Variable speed: 0–1600 RPM\nDriven by humidity level\nDirectly animates with RPM data');
+scene.add(fanHub);
+
+const blades=new THREE.Group();
+for(let i=0;i<6;i++){
+  const b=bx(0.55,0.05,0.03,0.28,0,0,0x444455,0.4,0.5);
+  b.rotation.y=i*(Math.PI/3);
+  blades.add(b);
+}
+blades.position.set(0,2.12,0);
+scene.add(blades);
+meshMap['blades']=blades;
+
+const awgTop=cy(0.48,0.5,0.12,0,2.17,0,0xaabbcc,0.35,0.4,20);
+scene.add(awgTop);
+
+for(let i=0;i<7;i++){
+  const fin=bx(1.38,0.03,0.06,0,.45+i*.2,.5,0xa0aab4,0.5,0.4);
+  scene.add(fin);
+}
+const vent1=bx(0.04,1.6,0.04,-.68,1.0,.5,0x7788aa,0.4,0.5);
+const vent2=bx(0.04,1.6,0.04,.68,1.0,.5,0x7788aa,0.4,0.5);
+scene.add(vent1); scene.add(vent2);
+
+const tankOuter=cy(0.52,0.52,1.2,-2.0,0.78,0,0xb8cdd9,0.35,0.45,24);
+add('tank',tankOuter,'Water storage tank','Stainless 20 L tank\nFiltered AWG output\nLevel shown by fill animation');
+const tankLid=cy(0.53,0.53,0.06,-2.0,1.4,0,0x8aaabb,0.35,0.5,24);
+scene.add(tankLid);
+const tankBase=cy(0.55,0.55,0.06,-2.0,0.15,0,0x8aaabb,0.35,0.5,24);
+scene.add(tankBase);
+
+const waterMat=new THREE.MeshStandardMaterial({color:0x4db8d4,transparent:true,opacity:0.65,roughness:0.1,metalness:0.0});
+const waterMesh=new THREE.Mesh(new THREE.CylinderGeometry(0.50,0.50,0.1,24),waterMat);
+waterMesh.position.set(-2.0,0.22,0); scene.add(waterMesh);
+meshMap['waterLevel']=waterMesh;
+
+const solarGroup=new THREE.Group();
+const solarPanel=bx(1.8,0.06,1.1,0,0,0,0x3a5fa0,0.2,0.6);
+add('solar',solarPanel,'Solar panel 300W','Monocrystalline PV\n5–6 kWh/m²/day in TN\nGlows bright when active');
+solarGroup.add(solarPanel);
+for(let r=0;r<4;r++) for(let c=0;c<6;c++){const cell=bx(0.27,0.005,0.24,-.76+c*.29,0.04,.4-r*.23,0x1a3a7a,0.15,0.7);solarGroup.add(cell);}
+const solarFrame=bx(1.85,0.04,1.15,0,0,0,0x333a44,0.4,0.7);
+solarGroup.add(solarFrame);
+solarGroup.position.set(2.0,2.85,-.25);
+solarGroup.rotation.z=-0.25;
+scene.add(solarGroup);
+
+const poleG=new THREE.CylinderGeometry(0.045,0.055,3.0,10);
+const pole=new THREE.Mesh(poleG,mat(0x778899,0.45,0.6));
+pole.position.set(2.0,1.5,-.25); pole.rotation.z=0.25; pole.castShadow=true; scene.add(pole);
+
+const espBoard=bx(0.36,0.2,0.28,0.65,0.25,-.38,0x1a2035,0.35,0.15);
+add('esp32',espBoard,'ESP32 microcontroller','Wi-Fi enabled MCU\nProcesses all sensor data\nUploads to IoT cloud');
+const espScreen=bx(0.18,0.1,0.01,0.65,0.27,-.525,0x003344,0.15,0.1);
+scene.add(espScreen);
+const screenGlow=bx(0.16,0.08,0.005,0.65,0.27,-.528,0x00aaff,0.05,0.0);
+scene.add(screenGlow); meshMap['screenGlow']=screenGlow;
+
+const sensGroup=new THREE.Group();
+const sensorPositions=[{x:-.45,z:-.65,c:0xf59e0b},{x:.45,z:-.65,c:0xf59e0b},{x:-.75,z:.35,c:0xf59e0b},{x:.75,z:.35,c:0xf59e0b}];
+sensorPositions.forEach(p=>{
+  const probe=cy(0.03,0.03,0.32,p.x,0.25,p.z,0xf59e0b,0.4,0.3,8);
+  const head=cy(0.055,0.055,0.055,p.x,0.42,p.z,0xd97706,0.35,0.3,8);
+  sensGroup.add(probe); sensGroup.add(head);
+});
+add('sensors',sensGroup,'Sensor network','Humidity, Temp, Soil, Level\nAll feed into ESP32\nStatus shows IoT online state');
+scene.add(sensGroup);
+
+function makePipe(pts,hex,rad=0.028){
+  for(let i=0;i<pts.length-1;i++){
+    const a=new THREE.Vector3(...pts[i]),b=new THREE.Vector3(...pts[i+1]);
+    const dir=new THREE.Vector3().subVectors(b,a);
+    const len=dir.length();
+    const mid=new THREE.Vector3().addVectors(a,b).multiplyScalar(0.5);
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(rad,rad,len,8),mat(hex,0.4,0.3));
+    m.position.copy(mid);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+    m.castShadow=true; scene.add(m);
+  }
+}
+makePipe([[-.68,1.0,0],[-1.48,1.0,0],[-2.0,1.0,0]],0x7ab8c8);
+makePipe([[-2.0,0.17,0],[-2.0,0.17,0.9]],0xec4899,0.022);
+
+const dripLine=new THREE.Group();
+for(let i=0;i<6;i++){
+  const x=-2.2+(-.05+i*.44);
+  dripLine.add(cy(0.018,0.018,0.1,x,0.17,1.05,0xec4899,0.45,0.15,6));
+  dripLine.add(cy(0.035,0.035,0.04,x,0.24,1.05,0xbe185d,0.4,0.15,6));
+}
+add('drip',dripLine,'Drip irrigation line','Soil-moisture triggered\nPump activates below 42%\nSaves 30% water vs flood');
+scene.add(dripLine);
+
+const battBox=bx(0.56,0.32,0.38,1.25,0.24,0.45,0xfbbf24,0.45,0.2);
+add('battery',battBox,'Battery pack (12V Li-ion)','Powers AWG 24/7\nCharges during daylight\nLevel shown in gauge');
+for(let i=0;i<3;i++){const cell=bx(0.14,0.28,0.33,1.1+i*.19,0.24,0.45,0xe09a10,0.4,0.3);scene.add(cell);}
+const battTermP=cy(0.025,0.025,0.06,1.05,0.44,0.38,0xcc2222,0.3,0.5,8);
+const battTermN=cy(0.025,0.025,0.06,1.45,0.44,0.38,0x222222,0.3,0.5,8);
+scene.add(battTermP); scene.add(battTermN);
+
+const wires=[
+  [[1.25,0.4,0.45],[1.25,0.5,0.45],[0.65,0.5,0.45],[0.65,0.45,-.38]],
+  [[0.65,0.45,-.38],[0.65,0.45,-.3],[-.45,0.45,-.3]],
+];
+wires.forEach(pts=>makePipe(pts,0x222233,0.015));
+makePipe([[2.0,1.5,-.25],[2.0,0.6,-.25],[1.6,0.6,0.45],[1.25,0.6,0.45]],0xffcc00,0.018);
+
+const particles=[],pMat=new THREE.MeshStandardMaterial({color:0x4dd9f0,transparent:true,opacity:0.75,roughness:0.1});
+for(let i=0;i<22;i++){
+  const p=new THREE.Mesh(new THREE.SphereGeometry(0.022,6,6),pMat);
+  p.position.set((Math.random()-.5)*1.0,0.8+Math.random()*1.5,(Math.random()-.5)*0.7);
+  p.userData={speed:0.005+Math.random()*0.007,startY:p.position.y,phase:Math.random()*Math.PI*2};
+  scene.add(p); particles.push(p);
+}
+
+let sensorData={};
+
+function updateModel(d){
+  sensorData=d;
+  const awgOn=d.awg_active===true;
+  const irrigOn=d.irrigation_on===true;
+  const solarOn=d.solar_active===true;
+  const fanOn=d.fan_running===true;
+  const pumpOn=d.pump_running===true;
+
+  const awgMat=meshMap['awg']?.material;
+  if(awgMat) awgMat.color.setHex(awgOn?0xd6eeff:0xe2e5e8);
+
+  const solarMat=meshMap['solar']?.material;
+  if(solarMat) solarMat.color.setHex(solarOn?0x5080ff:0x3a5fa0);
+  if(solarMat) solarMat.emissive?.setHex(solarOn?0x102040:0x000000);
+
+  const scGlow=meshMap['screenGlow']?.material;
+  if(scGlow) scGlow.color.setHex(d.iot_online?0x00ddff:0x003322);
+
+  const tank_pct=Math.min(1,Math.max(0,(d.tank_level??0)/100));
+  const wm=meshMap['waterLevel'];
+  if(wm){
+    const h=Math.max(0.01,tank_pct*1.08);
+    wm.scale.y=h/0.1;
+    wm.position.y=0.17+h/2;
+    wm.material.color.setHex(tank_pct<0.15?0xe05050:tank_pct<0.3?0xf0a020:0x4db8d4);
+    wm.material.opacity=0.5+tank_pct*0.3;
+  }
+
+  for(let p of particles){
+    if(awgOn){ p.material.opacity=0.75; p.material.color.setHex(0x4dd9f0); }
+    else { p.material.opacity=0.1; }
+  }
+
+  const dripMat=meshMap['drip'];
+  if(dripMat && dripMat.children){
+    dripMat.children.forEach(c=>{ if(c.material) c.material.color.setHex(irrigOn?0xec4899:0xcccccc); });
+  }
+}
+
+const rPy=new THREE.Raycaster(), mPos=new THREE.Vector2();
+let highlighted=null;
+const origColorMap=new Map();
+
+function highlight(mesh){
+  if(highlighted===mesh) return;
+  if(highlighted){const oc=origColorMap.get(highlighted);if(oc!==undefined)highlighted.material.color.setHex(oc);highlighted=null;}
+  if(!mesh) return;
+  const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+  origColorMap.set(mesh,mats[0].color.getHex());
+  mats.forEach(m=>m.color.setHex(0xffe08a));
+  highlighted=mesh;
+}
+
+canvas.addEventListener('mousemove',e=>{
+  const r=canvas.getBoundingClientRect();
+  mPos.x=((e.clientX-r.left)/r.width)*2-1;
+  mPos.y=-((e.clientY-r.top)/r.height)*2+1;
+  rPy.setFromCamera(mPos,camera);
+  const hits=rPy.intersectObjects(parts,true);
+  let found=null;
+  if(hits.length){
+    let obj=hits[0].object;
+    while(obj&&!obj.userData.name) obj=obj.parent;
+    if(obj?.userData.name){ found=obj; highlight(obj); }
+  }
+  if(!found){ highlight(null); tip.style.opacity=0; return; }
+  const d=sensorData;
+  let extra='';
+  if(found.userData.name==='awg') extra=`\nRPM: ${d.awg_rpm??'—'} | Flow: ${d.flow_rate??'—'} L/min\nPeltier: ${d.peltier_temp??'—'}°C`;
+  else if(found.userData.name==='tank') extra=`\nLevel: ${d.tank_level??'—'}% | Water today: ${d.water_today??'—'} L`;
+  else if(found.userData.name==='solar') extra=`\nOutput: ${d.solar_w??'—'} W | Active: ${d.solar_active?'YES':'NO'}`;
+  else if(found.userData.name==='sensors') extra=`\nHum: ${d.humidity??'—'}% | Temp: ${d.temperature??'—'}°C\nDew: ${d.dew_point??'—'}°C | Soil: ${d.soil_moisture??'—'}%`;
+  else if(found.userData.name==='battery') extra=`\nCharge: ${d.battery??'—'}%`;
+  else if(found.userData.name==='drip') extra=`\nIrrigation: ${d.irrigation_on?'ACTIVE':'OFF'}\nPump: ${d.pump_running?'RUNNING':'STOPPED'}`;
+  else if(found.userData.name==='fan') extra=`\nRPM: ${d.awg_rpm??0} | ${d.fan_running?'RUNNING':'STOPPED'}`;
+  tip.style.opacity=1;
+  tip.style.left=(e.clientX-r.left+14)+'px';
+  tip.style.top=(e.clientY-r.top-18)+'px';
+  document.getElementById('tipName').textContent=found.userData.label;
+  document.getElementById('tipInfo').textContent=found.userData.info+(extra||'');
+});
+canvas.addEventListener('mouseleave',()=>{highlight(null);tip.style.opacity=0;});
+
+let autoRot=true,isDrag=false,lastX=0;
+let camTheta=0.62,camPhi=0.52,camR=Math.sqrt(36+25+64);
+canvas.addEventListener('mousedown',e=>{isDrag=true;lastX=e.clientX;autoRot=false;document.getElementById('bAuto').classList.remove('act');});
+window.addEventListener('mouseup',()=>isDrag=false);
+canvas.addEventListener('mousemove',e=>{if(!isDrag)return;camTheta-=(e.clientX-lastX)*0.008;lastX=e.clientX;});
+canvas.addEventListener('wheel',e=>{camR=Math.min(18,Math.max(4,camR+e.deltaY*0.01));e.preventDefault();},{passive:false});
+
+function setView(th,ph,r){
+  autoRot=false; document.getElementById('bAuto').classList.remove('act');
+  const st=camTheta,sp=camPhi,sr=camR;
+  let prog=0;
+  const iv=setInterval(()=>{prog=Math.min(prog+0.05,1);const e2=prog<.5?2*prog*prog:1-Math.pow(-2*prog+2,2)/2;camTheta=st+(th-st)*e2;camPhi=sp+(ph-sp)*e2;camR=sr+(r-sr)*e2;if(prog>=1)clearInterval(iv);},16);
+}
+document.getElementById('bAuto').onclick=()=>{autoRot=true;document.getElementById('bAuto').classList.add('act');};
+document.getElementById('bFront').onclick=()=>setView(0,0.42,11);
+document.getElementById('bTop').onclick=()=>setView(0.25,1.12,10);
+document.getElementById('bSide').onclick=()=>setView(Math.PI/2,0.42,10);
+document.getElementById('bIso').onclick=()=>setView(0.62,0.52,11);
+
+let t=0,fanAngle=0;
+(function anim(){
+  requestAnimationFrame(anim); t+=0.016;
+  const awgOn=sensorData.awg_active===true;
+  const rpm=(sensorData.awg_rpm??0);
+  fanAngle+=awgOn?(rpm/1600)*0.18:0;
+  meshMap['blades'].rotation.y=fanAngle;
+  particles.forEach(p=>{
+    if(!awgOn) return;
+    p.position.y-=p.userData.speed;
+    p.position.x+=Math.sin(t*0.7+p.userData.phase)*0.002;
+    if(p.position.y<0.22) p.position.y=p.userData.startY;
+  });
+  if(autoRot) camTheta+=0.004;
+  camera.position.x=camR*Math.cos(camPhi)*Math.sin(camTheta);
+  camera.position.y=camR*Math.sin(camPhi)+1.2;
+  camera.position.z=camR*Math.cos(camPhi)*Math.cos(camTheta);
+  camera.lookAt(0,1.2,0);
+  renderer.render(scene,camera);
+})();
+
+function setG(bid,nid,v,max=100,unit='%'){
+  const b=document.getElementById(bid),n=document.getElementById(nid);
+  if(!b||!n||v==null) return;
+  const pct=Math.min(100,Math.max(0,(v/max)*100));
+  b.style.width=pct.toFixed(1)+'%';
+  n.textContent=Number(v).toFixed(0)+unit;
+}
+function setM(id,v,dec=1,unit=''){
+  const el=document.getElementById(id);
+  if(!el||v==null) return;
+  el.textContent=Number(v).toFixed(dec)+unit;
+  el.className='mv';
+  if(id==='mHum'&&v>65) el.classList.add('active');
+  if(id==='mTemp'&&v>38) el.classList.add('warn');
+  if(id==='mSolar'&&v<30) el.classList.add('warn');
+  if(id==='mWater') el.classList.add('active');
+}
+function setDot(id,active,color){
+  const el=document.getElementById(id);
+  if(el) el.style.background=active?color:'#d1d5db';
+}
+
+function updateDashboard(d){
+  setM('mWater',d.water_today,2);
+  setM('mSolar',d.solar_w,0);
+  setM('mHum',d.humidity,0);
+  setM('mTemp',d.temperature,1);
+  setG('gHum','gnHum',d.humidity,100,'%');
+  setG('gSoil','gnSoil',d.soil_moisture,100,'%');
+  setG('gTank','gnTank',d.tank_level,100,'%');
+  setG('gBatt','gnBatt',d.battery,100,'%');
+  const el=id=>document.getElementById(id);
+  if(el('eRpm')) el('eRpm').textContent=d.awg_rpm!=null?d.awg_rpm:'—';
+  if(el('eDew')) el('eDew').textContent=d.dew_point!=null?d.dew_point+'°':'—';
+  if(el('eFlow')) el('eFlow').textContent=d.flow_rate!=null?d.flow_rate+' L/m':'—';
+  if(el('ePelt')) el('ePelt').textContent=d.peltier_temp!=null?d.peltier_temp+'°':'—';
+  if(el('eCond')) el('eCond').textContent=d.condensation_rate!=null?d.condensation_rate:'—';
+  if(el('eHeat')) el('eHeat').textContent=d.heatsink_temp!=null?d.heatsink_temp+'°':'—';
+  const hr=new Date().getHours();
+  if(d.water_today!=null){ waterHistory[hr]=parseFloat(Number(d.water_today).toFixed(2)); lineChart.data.datasets[0].data=[...waterHistory]; lineChart.update('none'); }
+  setDot('sdAWG',d.awg_active,'#059669');
+  setDot('sdFan',d.fan_running,'#6366f1');
+  setDot('sdSolar',d.solar_active,'#f59e0b');
+  setDot('sdPump',d.pump_running,'#3b82f6');
+  setDot('sdIoT',d.iot_online,'#10b981');
+  setDot('sdIrr',d.irrigation_on,'#ec4899');
+  const ts=new Date(d.timestamp||Date.now());
+  const tsEl=document.getElementById('lastTs');
+  if(tsEl) tsEl.textContent=ts.toLocaleTimeString('en-GB',{hour12:false});
+  updateModel(d);
+}
+
+function setBadge(s){
+  const b=document.getElementById('wsBadge'),i=document.getElementById('wsInfo');
+  b.className='badge';
+  if(s==='conn'){b.classList.add('badge-conn');b.textContent='Connected';i.textContent='Node-RED WebSocket · '+document.getElementById('wsUrl').value;}
+  else if(s==='disc'){b.classList.add('badge-disc');b.textContent='Disconnected';i.textContent='Not connected';}
+  else{b.classList.add('badge-wait');b.textContent='Connecting…';i.textContent='Attempting connection…';}
+}
+
+let ws=null;
+function connect(){
+  if(ws){ws.close();ws=null;}
+  const url=document.getElementById('wsUrl').value.trim();
+  if(!url){addLog('No URL entered','err');return;}
+  setBadge('wait'); addLog('Connecting → '+url,'warn');
+  try{
+    ws=new WebSocket(url);
+    ws.onopen=()=>{setBadge('conn');addLog('Connected to Node-RED','ok');document.getElementById('wsConnect').style.display='none';document.getElementById('wsDisc').style.display='';};
+    ws.onmessage=e=>{
+      try{const d=JSON.parse(e.data);updateDashboard(d);addLog(`RX hum=${d.humidity}% temp=${d.temperature}°C awg=${d.awg_active?'ON':'OFF'} tank=${d.tank_level}%`,'ok');}
+      catch(err){addLog('Parse error: '+err.message,'err');}
+    };
+    ws.onerror=()=>{addLog('WebSocket error','err');setBadge('disc');};
+    ws.onclose=()=>{addLog('Disconnected','warn');setBadge('disc');document.getElementById('wsConnect').style.display='';document.getElementById('wsDisc').style.display='none';};
+  }catch(e){addLog('Bad URL: '+e.message,'err');setBadge('disc');}
+}
+document.getElementById('wsConnect').onclick=connect;
+document.getElementById('wsDisc').onclick=()=>{if(ws)ws.close();};
+document.getElementById('wsUrl').addEventListener('keydown',e=>{if(e.key==='Enter')connect();});
+</script>
+</body>
+</html>
